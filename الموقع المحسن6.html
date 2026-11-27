@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#203a43">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="تمارين">
+<title>متتبع التمارين</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Tahoma,Arial,sans-serif}
+body{min-height:100vh;background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);color:#fff;padding:16px;position:relative;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 15% 20%,rgba(255,107,107,.3),transparent 40%),radial-gradient(circle at 85% 75%,rgba(72,202,228,.3),transparent 40%)}
+.container{max-width:1100px;margin:auto}
+h1{text-align:center;font-size:1.8rem;margin-bottom:16px;text-shadow:0 2px 10px rgba(0,0,0,.4)}
+h2{margin-bottom:12px;font-size:1.2rem}
+.card{background:rgba(255,255,255,.1);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 8px 32px rgba(0,0,0,.25)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.form-actions{display:flex;gap:10px;grid-column:1/-1;flex-wrap:wrap}
+.form-actions button{flex:1;min-width:120px}
+input,select,button{padding:10px;border-radius:10px;border:none;font-size:1rem}
+input,select{background:rgba(255,255,255,.92);color:#222;width:100%}
+button{background:#ff6b6b;color:#fff;cursor:pointer;font-weight:bold}
+button:hover{opacity:.85}
+.stat{font-size:1.7rem;font-weight:bold;margin-top:6px}
+.label{opacity:.8;font-size:.9rem}
+.sub{opacity:.7;font-size:.8rem;margin-top:4px;word-break:break-all}
+.muted{opacity:.7;font-size:.9rem}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:480px}
+th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,.15);text-align:center}
+.day{background:rgba(72,202,228,.2);font-weight:bold;text-align:right}
+.btn-sm{padding:5px 10px;font-size:.85rem;margin:2px}
+.edit{background:#48cae4;color:#0f2027}
+.del{background:#444}
+.up{color:#7CFC90}.down{color:#ff8a8a}
+.pr{display:inline-block;background:#ffd166;color:#222;font-size:.75rem;padding:2px 6px;border-radius:8px;margin-left:4px;font-weight:bold}
+.editing td{background:rgba(72,202,228,.15)}
+.chip{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);padding:6px 12px;border-radius:20px;margin:4px;cursor:pointer;font-size:.9rem}
+.chip.done{background:#7CFC90;color:#222;text-decoration:line-through}
+.routine{border-bottom:1px solid rgba(255,255,255,.15);padding:10px 0}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.controls .spacer{flex:1}
+.danger{background:#555}
+.timer{font-size:2.4rem;font-weight:bold;text-align:center;margin:8px 0;font-variant-numeric:tabular-nums}
+.timer-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.timer-row select{width:auto}
+canvas{width:100%;height:300px;display:block}
+#qrImg{background:#fff;padding:10px;border-radius:12px;margin-top:8px;max-width:100%}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>💪 متتبع التمارين</h1>
+
+  <div class="card">
+    <h2 id="formTitle">إضافة تمرين</h2>
+    <form class="form" id="form">
+      <input type="date" id="date" required>
+      <input type="text" id="exercise" placeholder="اختاري تمرينًا أو اكتبي اسمًا جديدًا" list="exList" required autocomplete="off">
+      <datalist id="exList"></datalist>
+      <input type="number" id="sets" placeholder="عدد المجموعات" min="1" value="3" required>
+      <input type="number" id="reps" placeholder="عدد التكرارات" min="1" required>
+      <input type="number" id="weight" placeholder="الوزن (كغ)" min="0" step="0.5" required>
+      <div class="form-actions">
+        <button type="submit" id="submitBtn">حفظ</button>
+        <button type="button" id="cancelBtn" class="danger" hidden>إلغاء</button>
+      </div>
+    </form>
+    <div id="todo" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <div class="timer-row">
+      <h2 style="margin:0">مؤقت الراحة</h2>
+      <select id="restSec">
+        <option value="60">60 ثانية</option>
+        <option value="90" selected>90 ثانية</option>
+        <option value="120">120 ثانية</option>
+        <option value="180">180 ثانية</option>
+      </select>
+      <button id="restStart">ابدأ</button>
+      <button id="restStop" class="danger">إيقاف</button>
+    </div>
+    <div class="timer" id="restDisplay">00:00</div>
+  </div>
+
+  <div class="card">
+    <h2>الروتينات</h2>
+    <div class="form" style="margin-bottom:10px">
+      <input type="text" id="routineName" placeholder="اسم الروتين مثل: صدر وترايسبس">
+      <input type="text" id="routineExercises" placeholder="التمارين مفصولة بفاصلة">
+      <button id="saveRoutine">حفظ الروتين</button>
+    </div>
+    <div id="routineList"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><div class="label">إجمالي التمارين المسجلة</div><div class="stat" id="totalSessions">0</div></div>
+    <div class="card"><div class="label">إجمالي الحجم المرفوع (كغ)</div><div class="stat" id="totalVolume">0</div><div class="sub" id="weekCount"></div></div>
+    <div class="card"><div class="label">عدد أيام التدريب</div><div class="stat" id="trainDays">0</div></div>
+    <div class="card"><div class="label">منذ أول تمرين</div><div class="stat" id="sinceStart">-</div></div>
+  </div>
+
+  <div class="card" style="text-align:center">
+    <h2>امسحي الباركود لفتح التطبيق على هاتفك</h2>
+    <img id="qrImg" alt="باركود التطبيق" width="200" height="200">
+    <div class="sub" id="qrNote"></div>
+  </div>
+
+  <div class="card">
+    <div class="controls">
+      <h2 style="margin:0">تطور الأداء (أقصى وزن تقديري 1RM)</h2>
+      <select id="chartExercise" style="width:auto"></select>
+    </div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>ملخص التقدم لكل تمرين</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>التمرين</th><th>الجلسات</th><th>أول 1RM</th><th>آخر 1RM</th><th>أفضل 1RM</th><th>التغير</th></tr></thead>
+        <tbody id="progressBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="controls">
+      <h2 style="margin:0">سجل التمارين</h2>
+      <span class="spacer"></span>
+      <button class="btn-sm" id="exportBtn">تصدير</button>
+      <button class="btn-sm" id="importBtn">استيراد</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+      <button class="danger btn-sm" id="clearAll">مسح الكل</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>التاريخ</th><th>التمرين</th><th>المجموعات</th><th>التكرارات</th><th>الوزن (كغ)</th><th>الحجم (كغ)</th><th></th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== إعداد التثبيت على الهاتف =====
+(function setupInstall(){
+  const manifest = {
+    name: 'متتبع التمارين',
+    short_name: 'تمارين',
+    start_url: location.pathname,
+    display: 'standalone',
+    background_color: '#0f2027',
+    theme_color: '#203a43',
+    lang: 'ar',
+    dir: 'rtl',
+    icons: [{
+      src: 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#203a43"/><text x="50" y="66" font-size="56" text-anchor="middle">💪</text></svg>'
+      ),
+      sizes: 'any',
+      type: 'image/svg+xml'
+    }]
+  };
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+  document.head.appendChild(link);
+
+  const icon = document.createElement('link');
+  icon.rel = 'apple-touch-icon';
+  icon.href = manifest.icons[0].src;
+  document.head.appendChild(icon);
+})();
+
+// ===== منطق التطبيق =====
+let data = loadJSON('gymData', []);
+let routines = loadJSON('gymRoutines', []);
+let editingId = null;
+let todo = [];
+let timerId = null;
+let timerLeft = 0;
+const $ = id => document.getElementById(id);
+
+const commonExercises = [
+  'بنش برس', 'بنش مائل بالبار', 'بنش مائل بالدمبل',
+  'تفتيح صدر بالدمبل', 'ضغط صدر على الجهاز',
+  'سكوات', 'فرونت سكوات', 'ليج برس', 'تمديد الأرجل',
+  'ثني الأرجل', 'رفعة ميتة', 'رفعة رومانية',
+  'سحب أمامي', 'تجديف بالبار', 'تجديف بالدمبل',
+  'سحب أرضي بالكابل', 'عقلة',
+  'ضغط كتف بالبار', 'ضغط كتف بالدمبل',
+  'رفرفة جانبية', 'رفرفة خلفية',
+  'بايسبس بالبار', 'بايسبس بالدمبل', 'هامر كيرل',
+  'ترايسبس بالكابل', 'تمديد ترايسبس بالدمبل',
+  'رفرفة بطن', 'بلانك', 'رفع الساقين',
+  'سمانة واقف', 'سمانة جالس'
+];
+
+$('date').valueAsDate = new Date();
+
+function loadJSON(key, fallback){
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function sortData(){
+  data.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+}
+
+function save(){
+  sortData();
+  localStorage.setItem('gymData', JSON.stringify(data));
+  localStorage.setItem('gymRoutines', JSON.stringify(routines));
+  render();
+}
+
+function e1RM(weight, reps){
+  return reps === 1 ? weight : weight * (1 + reps / 30);
+}
+function volume(d){ return d.sets * d.reps * d.weight; }
+function round(n){ return Math.round(n * 10) / 10; }
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function exercises(){
+  return [...new Set([
+    ...commonExercises,
+    ...routines.flatMap(r => r.exercises),
+    ...data.map(d => d.exercise)
+  ])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+}
+
+function fillFromLast(name){
+  const last = [...data].reverse().find(d => d.exercise === name);
+  if(last){
+    $('sets').value = last.sets;
+    $('reps').value = last.reps;
+    $('weight').value = last.weight;
+  }
+}
+
+$('exercise').addEventListener('change', () => {
+  if(editingId === null) fillFromLast($('exercise').value.trim());
+});
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const entry = {
+    date: $('date').value,
+    exercise: $('exercise').value.trim(),
+    sets: +$('sets').value,
+    reps: +$('reps').value,
+    weight: +$('weight').value
+  };
+  if(!entry.exercise || entry.reps < 1 || entry.sets < 1) return;
+
+  if(editingId !== null){
+    const i = data.findIndex(d => d.id === editingId);
+    if(i > -1) data[i] = {...data[i], ...entry};
+    cancelEdit();
+  } else {
+    data.push({id: Date.now(), ...entry});
+    const idx = todo.findIndex(t => t.name === entry.exercise);
+    if(idx > -1) todo[idx].done = true;
+    $('exercise').value = '';
+    $('reps').value = '';
+    $('weight').value = '';
+  }
+  save();
+});
+
+function startEdit(id){
+  const d = data.find(x => x.id === id);
+  if(!d) return;
+  editingId = id;
+  $('date').value = d.date;
+  $('exercise').value = d.exercise;
+  $('sets').value = d.sets;
+  $('reps').value = d.reps;
+  $('weight').value = d.weight;
+  $('formTitle').textContent = 'تعديل التمرين';
+  $('submitBtn').textContent = 'تحديث';
+  $('cancelBtn').hidden = false;
+  render();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function cancelEdit(){
+  editingId = null;
+  $('form').reset();
+  $('date').valueAsDate = new Date();
+  $('sets').value = 3;
+  $('formTitle').textContent = 'إضافة تمرين';
+  $('submitBtn').textContent = 'حفظ';
+  $('cancelBtn').hidden = true;
+}
+$('cancelBtn').onclick = () => { cancelEdit(); render(); };
+
+function deleteEntry(id){
+  if(!confirm('هل تريد حذف هذا التمرين؟')) return;
+  data = data.filter(d => d.id !== id);
+  if(editingId === id) cancelEdit();
+  save();
+}
+
+$('logBody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-action]');
+  if(!btn) return;
+  const id = Number(btn.dataset.id);
+  if(btn.dataset.action === 'edit') startEdit(id);
+  if(btn.dataset.action === 'delete') deleteEntry(id);
+});
+
+$('saveRoutine').onclick = () => {
+  const name = $('routineName').value.trim();
+  const list = $('routineExercises').value.split(',').map(s => s.trim()).filter(Boolean);
+  if(!name || !list.length) return alert('اكتبي اسم الروتين وتمارينه');
+  routines.push({id: Date.now(), name, exercises: [...new Set(list)]});
+  $('routineName').value = '';
+  $('routineExercises').value = '';
+  save();
+};
+
+function startRoutine(id){
+  const r = routines.find(x => x.id === id);
+  if(!r) return;
+  todo = r.exercises.map(name => ({name, done: false}));
+  renderTodo();
+}
+
+function deleteRoutine(id){
+  if(!confirm('هل تريد حذف هذا الروتين؟')) return;
+  routines = routines.filter(r => r.id !== id);
+  save();
+}
+
+$('routineList').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-action]');
+  if(!btn) return;
+  const id = Number(btn.dataset.id);
+  if(btn.dataset.action === 'start') startRoutine(id);
+  if(btn.dataset.action === 'delete') deleteRoutine(id);
+});
+
+$('todo').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if(!chip) return;
+  const name = chip.dataset.name;
+  $('exercise').value = name;
+  fillFromLast(name);
+  $('reps').focus();
+});
+
+function renderTodo(){
+  if(!todo.length){ $('todo').innerHTML = ''; return; }
+  $('todo').innerHTML = `<div class="label" style="margin-bottom:6px">تمارين الجلسة (اضغطي على التمرين لتعبئته)</div>` +
+    todo.map(t => `<span class="chip ${t.done ? 'done' : ''}" data-name="${esc(t.name)}">${esc(t.name)}</span>`).join('');
+}
+
+function fmt(s){
+  const m = Math.floor(s / 60), r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+function stopTimer(){
+  clearInterval(timerId);
+  timerId = null;
+  timerLeft = 0;
+  $('restDisplay').textContent = '00:00';
+}
+$('restStart').onclick = () => {
+  stopTimer();
+  timerLeft = +$('restSec').value;
+  $('restDisplay').textContent = fmt(timerLeft);
+  timerId = setInterval(() => {
+    timerLeft--;
+    $('restDisplay').textContent = fmt(Math.max(timerLeft, 0));
+    if(timerLeft <= 0){
+      stopTimer();
+      if(navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      alert('انتهت الراحة، ابدئي المجموعة التالية');
+    }
+  }, 1000);
+};
+$('restStop').onclick = stopTimer;
+
+$('clearAll').onclick = () => {
+  if(confirm('هل تريد مسح كل البيانات؟')){
+    data = [];
+    routines = [];
+    todo = [];
+    cancelEdit();
+    save();
+  }
+};
+
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify({entries: data, routines}, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gym-data-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  try {
+    const obj = JSON.parse(await file.text());
+    const entries = Array.isArray(obj) ? obj : obj.entries;
+    const importedRoutines = Array.isArray(obj) ? [] : (obj.routines || []);
+    if(!Array.isArray(entries)) throw new Error();
+    const ids = new Set(data.map(d => d.id));
+    const valid = entries.filter(d =>
+      d && d.date && d.exercise && d.sets > 0 && d.reps > 0 && d.weight >= 0 && !ids.has(d.id)
+    );
+    data.push(...valid);
+    routines.push(...importedRoutines);
+    save();
+    alert(`تمت إضافة ${valid.length} تمرين`);
+  } catch {
+    alert('الملف غير صالح');
+  }
+  e.target.value = '';
+};
+
+// ===== الباركود =====
+function showQR(){
+  const url = location.href;
+  const isWeb = location.protocol === 'https:' || location.protocol === 'http:';
+  if(isWeb){
+    $('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(url);
+    $('qrNote').textContent = url;
+  } else {
+    $('qrImg').style.display = 'none';
+    $('qrNote').textContent = 'الباركود يظهر بعد رفع الصفحة على الإنترنت';
+  }
+}
+
+$('chartExercise').onchange = drawSelectedChart;
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(drawSelectedChart, 150);
+});
+
+function render(){
+  sortData();
+
+  const totalVolume = data.reduce((s, d) => s + volume(d), 0);
+  const days = new Set(data.map(d => d.date));
+  const weekAgo = Date.now() - 7 * 86400000;
+  const weekCount = data.filter(d => new Date(d.date).getTime() >= weekAgo).length;
+
+  $('totalSessions').textContent = data.length;
+  $('totalVolume').textContent = Math.round(totalVolume).toLocaleString('ar');
+  $('trainDays').textContent = days.size;
+  $('weekCount').textContent = `آخر 7 أيام: ${weekCount} تمرين`;
+
+  if(data.length){
+    const diff = Math.floor((new Date() - new Date(data[0].date)) / 86400000);
+    $('sinceStart').textContent = diff >= 30
+      ? `${Math.floor(diff / 30)} شهر و ${diff % 30} يوم`
+      : `${diff} يوم`;
+  } else {
+    $('sinceStart').textContent = '-';
+  }
+
+  $('exList').innerHTML = exercises().map(n => `<option value="${esc(n)}">`).join('');
+
+  $('routineList').innerHTML = routines.map(r => `
+    <div class="routine">
+      <strong>${esc(r.name)}</strong>
+      <div class="sub">${r.exercises.map(esc).join(' • ')}</div>
+      <div style="margin-top:6px">
+        <button class="btn-sm edit" data-action="start" data-id="${r.id}">ابدأ الجلسة</button>
+        <button class="btn-sm del" data-action="delete" data-id="${r.id}">حذف</button>
+      </div>
+    </div>`).join('') || '<div class="muted">لا توجد روتينات بعد</div>';
+
+  const sel = $('chartExercise');
+  const prev = sel.value;
+  const recorded = [...new Set(data.map(d => d.exercise))];
+  sel.innerHTML = recorded.map(n => `<option>${esc(n)}</option>`).join('');
+  if(recorded.includes(prev)) sel.value = prev;
+
+  $('progressBody').innerHTML = recorded.map(name => {
+    const list = data.filter(d => d.exercise === name);
+    const first = e1RM(list[0].weight, list[0].reps);
+    const last = e1RM(list[list.length - 1].weight, list[list.length - 1].reps);
+    const best = Math.max(...list.map(d => e1RM(d.weight, d.reps)));
+    const diff = last - first;
+    return `<tr>
+      <td>${esc(name)}</td>
+      <td>${list.length}</td>
+      <td>${round(first)}</td>
+      <td>${round(last)}</td>
+      <td>${round(best)}</td>
+      <td class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${round(diff)} كغ</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6">لا توجد بيانات بعد</td></tr>';
+
+  const bestSoFar = {};
+  const prIds = new Set();
+  data.forEach(d => {
+    const v = e1RM(d.weight, d.reps);
+    const b = bestSoFar[d.exercise];
+    if(b !== undefined && v > b) prIds.add(d.id);
+    if(b === undefined || v > b) bestSoFar[d.exercise] = v;
+  });
+
+  const rows = [];
+  let lastDate = null;
+  [...data].reverse().forEach(d => {
+    if(d.date !== lastDate){
+      rows.push(`<tr><td colspan="7" class="day">${esc(d.date)}</td></tr>`);
+      lastDate = d.date;
+    }
+    rows.push(`
+    <tr class="${d.id === editingId ? 'editing' : ''}">
+      <td></td>
+      <td>${prIds.has(d.id) ? '<span class="pr">PR</span>' : ''}${esc(d.exercise)}</td>
+      <td>${d.sets}</td>
+      <td>${d.reps}</td>
+      <td>${d.weight}</td>
+      <td>${Math.round(volume(d))}</td>
+      <td>
+        <button class="btn-sm edit" data-action="edit" data-id="${d.id}">تعديل</button>
+        <button class="btn-sm del" data-action="delete" data-id="${d.id}">حذف</button>
+      </td>
+    </tr>`);
+  });
+  $('logBody').innerHTML = rows.join('') || '<tr><td colspan="7">لا توجد تمارين مسجلة</td></tr>';
+
+  renderTodo();
+  drawSelectedChart();
+}
+
+function drawSelectedChart(){
+  const name = $('chartExercise').value;
+  const byDate = {};
+  data.filter(d => d.exercise === name).forEach(d => {
+    const v = e1RM(d.weight, d.reps);
+    if(!byDate[d.date] || v > byDate[d.date]) byDate[d.date] = v;
+  });
+  drawChart($('chart'), Object.entries(byDate).map(([date, v]) => ({date, v})));
+}
+
+function drawChart(canvas, points){
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.offsetWidth;
+  const H = 300;
+  const P = 45;
+
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = '12px Tahoma';
+
+  if(points.length === 0){
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText('لا توجد بيانات لهذا التمرين', W / 2, H / 2);
+    return;
+  }
+
+  const values = points.map(p => p.v);
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if(min === max){ min -= 5; max += 5; }
+  const pad = (max - min) * 0.15;
+  min -= pad;
+  max += pad;
+
+  const x = i => points.length === 1 ? W / 2 : P + i * (W - 2 * P) / (points.length - 1);
+  const y = v => H - P - (v - min) / (max - min) * (H - 2 * P);
+
+  ctx.strokeStyle = 'rgba(255,255,255,.15)';
+  ctx.fillStyle = '#fff';
+  for(let i = 0; i <= 4; i++){
+    const v = min + (max - min) * i / 4;
+    const yy = y(v);
+    ctx.beginPath();
+    ctx.moveTo(P, yy);
+    ctx.lineTo(W - P, yy);
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillText(round(v), P - 6, yy + 4);
+  }
+
+  ctx.strokeStyle = '#48cae4';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    if(i) ctx.lineTo(x(i), y(p.v));
+    else ctx.moveTo(x(i), y(p.v));
+  });
+  ctx.stroke();
+
+  points.forEach((p, i) => {
+    ctx.fillStyle = '#ff6b6b';
+    ctx.beginPath();
+    ctx.arc(x(i), y(p.v), 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText(round(p.v), x(i), y(p.v) - 10);
+    if(points.length <= 8 || i % Math.ceil(points.length / 8) === 0 || i === points.length - 1){
+      ctx.fillText(p.date.slice(5), x(i), H - 12);
+    }
+  });
+}
+
+showQR();
+render();
+</script>
+</body>
+</html>
